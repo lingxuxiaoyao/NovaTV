@@ -15,6 +15,7 @@ import {
 } from '@/lib/db.client';
 import { getDoubanCategories } from '@/lib/douban.client';
 import { DoubanItem } from '@/lib/types';
+import { normalizeSaveTime } from '@/lib/utils';
 
 import CapsuleSwitch from '@/components/CapsuleSwitch';
 import ContinueWatching from '@/components/ContinueWatching';
@@ -93,8 +94,12 @@ function HomeClient() {
     const allPlayRecords = await getAllPlayRecords();
 
     // 根据保存时间排序（从近到远）
+    // 使用 normalizeSaveTime 兼容历史遗留的秒级 save_time
     const sorted = Object.entries(allFavorites)
-      .sort(([, a], [, b]) => b.save_time - a.save_time)
+      .sort(
+        ([, a], [, b]) =>
+          normalizeSaveTime(b.save_time) - normalizeSaveTime(a.save_time)
+      )
       .map(([key, fav]) => {
         const plusIndex = key.indexOf('+');
         const source = key.slice(0, plusIndex);

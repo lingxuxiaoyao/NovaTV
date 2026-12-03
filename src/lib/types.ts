@@ -10,7 +10,7 @@ export interface PlayRecord {
   total_episodes: number; // 总集数
   play_time: number; // 播放进度（秒）
   total_time: number; // 总进度（秒）
-  save_time: number; // 记录保存时间（时间戳）
+  save_time: number; // 记录保存时间（毫秒时间戳；历史数据可能为秒，读取排序请用 normalizeSaveTime）
   search_title: string; // 搜索时使用的标题
 }
 
@@ -21,7 +21,7 @@ export interface Favorite {
   title: string;
   year: string;
   cover: string;
-  save_time: number; // 记录保存时间（时间戳）
+  save_time: number; // 记录保存时间（毫秒时间戳；历史数据可能为秒，读取排序请用 normalizeSaveTime）
   search_title: string; // 搜索时使用的标题
 }
 

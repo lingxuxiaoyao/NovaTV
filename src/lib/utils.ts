@@ -41,6 +41,24 @@ export function processImageUrl(originalUrl: string): string {
 }
 
 /**
+ * 归一化播放记录的 save_time 为毫秒时间戳。
+ * 历史遗留问题：网盘播放页曾用 `Math.floor(Date.now() / 1000)`（秒）写入，
+ * 而其余写入点（普通播放页、收藏、接口兜底）均用 `Date.now()`（毫秒）。
+ * 读取端若直接按数值排序，秒级记录会被误判为 1970 年而永远排到末尾。
+ * 这里把秒级时间戳统一乘以 1000 转毫秒，兼容新数据（本就为毫秒）并自动救回旧数据。
+ * 同时防御脏输入：字符串数字、NaN、Infinity 一律收敛为合法毫秒值。
+ */
+export function normalizeSaveTime(saveTime: number): number {
+  const t = Number(saveTime);
+  if (!Number.isFinite(t) || t <= 0) return 0;
+  // 1e12 毫秒 ≈ 2001-09-09；秒级时间戳要到公元 33658 年才会超过该值，不会误伤
+  if (t < 1e12) return t * 1000;
+  // 防御性处理微秒级时间戳（1e14 毫秒 ≈ 公元 5138 年），避免被误判为未来而钉在列表顶部
+  if (t > 1e14) return Math.floor(t / 1000);
+  return t;
+}
+
+/**
  * 获取豆瓣代理 URL 设置
  */
 export function getDoubanProxyUrl(): string | null {

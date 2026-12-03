@@ -286,8 +286,12 @@ function PanPlayerClient() {
           index: 1,
           total_episodes: 1,
           play_time: Math.floor(video.currentTime),
-          total_time: Math.floor(video.duration || 0),
-          save_time: Math.floor(Date.now() / 1000),
+          // duration 在 HLS/live 源下可能为 Infinity 或 NaN，若直接落库会被 JSON 序列化成 null
+          // 导致服务端 NOT NULL 约束失败、整条记录静默写入失败（历史记录永远不出现）
+          total_time: Number.isFinite(video.duration)
+            ? Math.floor(video.duration)
+            : 0,
+          save_time: Date.now(),
         }).catch(() => {});
       }
     }, 5000);
@@ -307,8 +311,12 @@ function PanPlayerClient() {
           index: 1,
           total_episodes: 1,
           play_time: Math.floor(video.currentTime),
-          total_time: Math.floor(video.duration || 0),
-          save_time: Math.floor(Date.now() / 1000),
+          // duration 在 HLS/live 源下可能为 Infinity 或 NaN，若直接落库会被 JSON 序列化成 null
+          // 导致服务端 NOT NULL 约束失败、整条记录静默写入失败（历史记录永远不出现）
+          total_time: Number.isFinite(video.duration)
+            ? Math.floor(video.duration)
+            : 0,
+          save_time: Date.now(),
         }).catch(() => {});
       }
     };
