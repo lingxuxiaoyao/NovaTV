@@ -36,6 +36,8 @@ interface VideoCardProps {
   rate?: string;
   items?: SearchResult[];
   type?: string;
+  // 无封面时占位框内显示的文字，默认使用标题
+  placeholderText?: string;
 }
 
 export default function VideoCard({
@@ -55,6 +57,7 @@ export default function VideoCard({
   rate,
   items,
   type = '',
+  placeholderText,
 }: VideoCardProps) {
   const router = useRouter();
   const [favorited, setFavorited] = useState(false);
@@ -321,7 +324,7 @@ export default function VideoCard({
               <HardDrive size={24} />
             </div>
             <span className='text-xs font-bold text-emerald-300 line-clamp-2 px-1 leading-snug'>
-              {actualTitle}
+              {placeholderText ?? actualTitle}
             </span>
             <span className='text-[10px] text-gray-400 mt-1 font-mono'>
               私人网盘

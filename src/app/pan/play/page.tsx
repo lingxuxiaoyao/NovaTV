@@ -15,6 +15,7 @@ import {
   Info,
   Loader2,
   Play,
+  SkipForward,
   X,
 } from 'lucide-react';
 import Link from 'next/link';
@@ -34,6 +35,7 @@ import {
   savePlayRecord,
 } from '@/lib/db.client';
 import { PanItem } from '@/lib/openlist';
+import { parseEpisodeNumber } from '@/lib/utils';
 
 import PageLayout from '@/components/PageLayout';
 
@@ -76,6 +78,34 @@ function formatTime(seconds: number): string {
   return `${pad(remM)}:${pad(remS)}`;
 }
 
+/**
+ * 在当前同目录视频列表中寻找「下一集」。
+ *
+ * 防误跳规则（关键）：
+ * - 当前文件解析不出集号（例如单部电影、花絮）→ 返回 null，播完即停，绝不自动跳到别的影片；
+ * - 只在集号比当前大的文件中取最小者，避免目录倒序或乱序时跳回前面的集。
+ *
+ * 已知限制：同目录内混放多季（S01E01~S02E01）时按集号忽略季号比较，
+ * 常规「按季分文件夹」的网盘结构不受影响。
+ */
+function findNextSibling(
+  currentPath: string,
+  siblings: PanItem[]
+): PanItem | null {
+  const current = siblings.find((item) => item.path === currentPath);
+  const currentEp = current ? parseEpisodeNumber(current.name) : null;
+  if (currentEp == null) return null;
+
+  let best: { item: PanItem; episode: number } | null = null;
+  for (const item of siblings) {
+    if (item.path === currentPath) continue;
+    const ep = parseEpisodeNumber(item.name);
+    if (ep == null || ep <= currentEp) continue;
+    if (!best || ep < best.episode) best = { item, episode: ep };
+  }
+  return best ? best.item : null;
+}
+
 function PanPlayerClient() {
   const router = useRouter();
   const searchParams = useSearchParams();
@@ -93,6 +123,8 @@ function PanPlayerClient() {
   const [copied, setCopied] = useState(false);
   // 302 指引弹窗状态
   const [showGuideModal, setShowGuideModal] = useState(false);
+  // 自动连播开关（默认开启，记忆到 localStorage）
+  const [autoNext, setAutoNext] = useState(true);
 
   // 播放器元素与 HLS 实例引用
   const videoRef = useRef<HTMLVideoElement | null>(null);
@@ -197,6 +229,35 @@ function PanPlayerClient() {
       })
       .catch(() => {});
   }, [filePath]);
+
+  // 读取「自动连播」开关偏好（默认开启）
+  useEffect(() => {
+    try {
+      const saved = localStorage.getItem('panAutoNext');
+      if (saved !== null) setAutoNext(JSON.parse(saved) as boolean);
+    } catch {
+      // 忽略解析异常，保持默认开启
+    }
+  }, []);
+
+  // 切换自动连播开关并持久化
+  const handleToggleAutoNext = useCallback(() => {
+    setAutoNext((prev) => {
+      const next = !prev;
+      try {
+        localStorage.setItem('panAutoNext', JSON.stringify(next));
+      } catch {
+        // 隐私模式等场景写入失败时忽略，仅影响下次访问的记忆
+      }
+      return next;
+    });
+  }, []);
+
+  // 同目录的「下一集」：找不到（单部影片/已是最后一集）则为 null
+  const nextSibling = useMemo(
+    () => findNextSibling(filePath, siblings),
+    [filePath, siblings]
+  );
 
   // 初始化播放器核心（自适应原生视频与 HLS）
   useEffect(() => {
@@ -369,10 +430,30 @@ function PanPlayerClient() {
   };
 
   // 切集
-  const handleSelectSibling = (siblingPath: string) => {
-    if (siblingPath === filePath) return;
-    router.push(`/pan/play?path=${encodeURIComponent(siblingPath)}`);
-  };
+  const handleSelectSibling = useCallback(
+    (siblingPath: string) => {
+      if (siblingPath === filePath) return;
+      router.push(`/pan/play?path=${encodeURIComponent(siblingPath)}`);
+    },
+    [filePath, router]
+  );
+
+  // 播放结束自动连播下一集（仅在能识别集号且确有下一集时触发）
+  useEffect(() => {
+    const video = videoRef.current;
+    if (!video) return;
+
+    const handleEnded = () => {
+      if (!autoNext || !nextSibling) return;
+      // 与手动切集一致：直接跳转，目标页 autoplay 自动开播
+      handleSelectSibling(nextSibling.path);
+    };
+
+    video.addEventListener('ended', handleEnded);
+    return () => {
+      video.removeEventListener('ended', handleEnded);
+    };
+  }, [autoNext, nextSibling, handleSelectSibling]);
 
   return (
     <PageLayout activePath='/pan'>
@@ -469,9 +550,55 @@ function PanPlayerClient() {
                   className='w-full h-full object-contain'
                 />
 
+                {/* 播放器浮层控制：下一集 + 自动连播开关（位于原生进度条上方，避开控件遮挡） */}
+                <div className='absolute bottom-14 left-3 z-20 flex items-center gap-2'>
+                  <button
+                    type='button'
+                    onClick={() =>
+                      nextSibling && handleSelectSibling(nextSibling.path)
+                    }
+                    disabled={!nextSibling}
+                    title={
+                      nextSibling
+                        ? `播放下一集：${nextSibling.name}`
+                        : '没有下一集'
+                    }
+                    className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium backdrop-blur-md border transition-colors ${
+                      nextSibling
+                        ? 'bg-gray-900/80 text-white border-white/20 hover:bg-green-600/90 hover:border-green-500'
+                        : 'bg-gray-900/40 text-gray-400 border-white/10 cursor-not-allowed'
+                    }`}
+                  >
+                    <SkipForward size={14} className='shrink-0' />
+                    下一集
+                  </button>
+
+                  <button
+                    type='button'
+                    onClick={handleToggleAutoNext}
+                    title={
+                      autoNext
+                        ? '关闭后播完自动停止'
+                        : '开启后播完自动播放下一集'
+                    }
+                    className={`inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs font-medium backdrop-blur-md border transition-colors ${
+                      autoNext
+                        ? 'bg-gray-900/80 text-emerald-300 border-emerald-500/40'
+                        : 'bg-gray-900/60 text-gray-400 border-white/10'
+                    }`}
+                  >
+                    <span
+                      className={`w-1.5 h-1.5 rounded-full ${
+                        autoNext ? 'bg-emerald-400' : 'bg-gray-500'
+                      }`}
+                    />
+                    自动连播
+                  </button>
+                </div>
+
                 {/* 恢复历史进度提示小条 */}
                 {showResumeNotice && savedTime > 0 && (
-                  <div className='absolute bottom-16 left-4 right-4 sm:left-6 sm:right-auto z-20 flex items-center justify-between gap-3 px-4 py-2.5 rounded-xl bg-gray-900/90 text-white backdrop-blur-md border border-gray-700/80 shadow-lg text-xs'>
+                  <div className='absolute bottom-28 left-4 right-4 sm:left-6 sm:right-auto z-20 flex items-center justify-between gap-3 px-4 py-2.5 rounded-xl bg-gray-900/90 text-white backdrop-blur-md border border-gray-700/80 shadow-lg text-xs'>
                     <span>上次看到 {formatTime(savedTime)}</span>
                     <div className='flex items-center gap-2'>
                       <button

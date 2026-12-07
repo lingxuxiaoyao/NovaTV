@@ -10,7 +10,7 @@ import {
   getAllPlayRecords,
   subscribeToDataUpdates,
 } from '@/lib/db.client';
-import { normalizeSaveTime } from '@/lib/utils';
+import { normalizeSaveTime, parseEpisodeNumber } from '@/lib/utils';
 
 import ScrollableRow from '@/components/ScrollableRow';
 import VideoCard from '@/components/VideoCard';
@@ -142,18 +142,6 @@ function deriveSeriesKey(
   return null;
 }
 
-// 从文件名/标题解析集号：第N集 / SxxExx / EPxx
-function parseEpisode(str: string): number | null {
-  if (!str) return null;
-  let m = str.match(/第\s*(\d{1,4})\s*[集话話]/);
-  if (m) return parseInt(m[1], 10);
-  m = str.match(/\b[Ss]\d{1,2}\s*[Ee](\d{1,4})\b/);
-  if (m) return parseInt(m[1], 10);
-  m = str.match(/\b[Ee][Pp]?\s*(\d{1,3})\b/);
-  if (m) return parseInt(m[1], 10);
-  return null;
-}
-
 /**
  * 将播放记录转换为展示项：
  * - 网盘记录若「同一部剧」有多集，则合并为一张卡（取最新观看的一集作为代表卡）；
@@ -171,7 +159,7 @@ function buildDisplayItems(records: RecordWithKey[]): DisplayItem[] {
       const dirs = segs.slice(0, -1);
       const fileName = segs[segs.length - 1] || '';
       const episode =
-        parseEpisode(fileName) ?? parseEpisode(record.title || '');
+        parseEpisodeNumber(fileName) ?? parseEpisodeNumber(record.title || '');
       const series = episode != null ? deriveSeriesKey(dirs) : null;
       if (episode != null && series) {
         const member: PanMember = {
@@ -349,14 +337,13 @@ export default function ContinueWatching({ className }: ContinueWatchingProps) {
                     <VideoCard
                       id={repId}
                       title={item.title}
-                      poster={rep.cover}
-                      year={rep.year}
                       source='pan'
                       source_name={rep.source_name}
                       progress={getProgress(rep)}
                       episodes={rep.total_episodes}
                       currentEpisode={item.representative.episode}
                       query={rep.search_title}
+                      placeholderText={rep.title}
                       from='playrecord'
                       onDelete={() => {
                         void handleDeleteGroup(item.members);
@@ -377,7 +364,7 @@ export default function ContinueWatching({ className }: ContinueWatchingProps) {
                   <VideoCard
                     id={id}
                     title={record.title}
-                    poster={record.cover}
+                    poster={source === 'pan' ? undefined : record.cover}
                     year={record.year}
                     source={source}
                     source_name={record.source_name}

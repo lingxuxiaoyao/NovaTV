@@ -59,6 +59,25 @@ export function normalizeSaveTime(saveTime: number): number {
 }
 
 /**
+ * 从文件名 / 标题中解析集号，支持常见命名：
+ * - 第12集 / 第12话 / 第12話
+ * - S01E12 / s1e12
+ * - EP12 / E12
+ * 解析不到返回 null。
+ * 注意：不识别裸数字，避免把 `2012.mkv`、`流浪地球.2023.mkv` 这类年份误判成集号。
+ */
+export function parseEpisodeNumber(input: string): number | null {
+  if (!input) return null;
+  let m = input.match(/第\s*(\d{1,4})\s*[集话話]/);
+  if (m) return parseInt(m[1], 10);
+  m = input.match(/\b[Ss]\d{1,2}\s*[Ee](\d{1,4})\b/);
+  if (m) return parseInt(m[1], 10);
+  m = input.match(/\b[Ee][Pp]?\s*(\d{1,3})\b/);
+  if (m) return parseInt(m[1], 10);
+  return null;
+}
+
+/**
  * 获取豆瓣代理 URL 设置
  */
 export function getDoubanProxyUrl(): string | null {
