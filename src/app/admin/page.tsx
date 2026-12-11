@@ -2645,31 +2645,38 @@ const PanConfigComponent = ({
     openlistUrl: '',
     openlistToken: '',
     rootPath: '/',
+    timeoutSeconds: 12,
   });
   const [showToken, setShowToken] = useState(false);
   const [testing, setTesting] = useState(false);
+  const testingRef = useRef(false);
   const [testResult, setTestResult] = useState<{
     ok: boolean;
     message: string;
   } | null>(null);
   const [saving, setSaving] = useState(false);
+  const savingRef = useRef(false);
 
   useEffect(() => {
     if (config?.PanConfig) {
       setPanSettings({
         enabled: Boolean(config.PanConfig.enabled),
         openlistUrl: config.PanConfig.openlistUrl || '',
-        openlistToken: config.PanConfig.openlistToken || '',
+        openlistToken: '',
+        hasOpenlistToken: Boolean(config.PanConfig.hasOpenlistToken),
         rootPath: config.PanConfig.rootPath || '/',
+        timeoutSeconds: config.PanConfig.timeoutSeconds || 12,
       });
     }
   }, [config]);
 
   const handleTestConnection = async () => {
+    if (testingRef.current) return;
     if (!panSettings.openlistUrl.trim()) {
       showError('请先填写 OpenList / AList 接口地址');
       return;
     }
+    testingRef.current = true;
     setTesting(true);
     setTestResult(null);
     try {
@@ -2695,12 +2702,15 @@ const PanConfigComponent = ({
       });
       showError(err?.message || '网络异常');
     } finally {
+      testingRef.current = false;
       setTesting(false);
     }
   };
 
   const handleSave = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (savingRef.current) return;
+    savingRef.current = true;
     setSaving(true);
     try {
       const res = await fetch('/api/admin/pan', {
@@ -2718,6 +2728,7 @@ const PanConfigComponent = ({
     } catch (err: any) {
       showError(err?.message || '保存异常');
     } finally {
+      savingRef.current = false;
       setSaving(false);
     }
   };
@@ -2736,6 +2747,11 @@ const PanConfigComponent = ({
               API。开启且授权后将在导航栏显示「网盘」入口。
             </p>
           </div>
+          <p className='text-xs text-gray-500 dark:text-gray-400 mb-2'>
+            {panSettings.hasOpenlistToken
+              ? '已配置访问令牌。留空将保留当前令牌；输入新令牌可替换。'
+              : '尚未配置访问令牌。'}
+          </p>
           <input
             type='checkbox'
             checked={panSettings.enabled}
@@ -2785,7 +2801,7 @@ const PanConfigComponent = ({
           </div>
           <input
             type={showToken ? 'text' : 'password'}
-            placeholder='若 AList 开启了认证请输入 Token（留空则不覆盖已保存的Token）'
+            placeholder='输入新 Token（留空保留已保存的 Token）'
             value={panSettings.openlistToken}
             onChange={(e) =>
               setPanSettings((prev) => ({
@@ -2817,6 +2833,33 @@ const PanConfigComponent = ({
           />
           <p className='text-xs text-gray-500 dark:text-gray-400 mt-1'>
             限制用户仅能在此目录下浏览与播放视频，后端强校验防止穿越。根目录填「/」表示可访问全盘。
+          </p>
+        </div>
+
+        <div>
+          <label className='block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1'>
+            网盘请求超时（秒）
+          </label>
+          <input
+            type='number'
+            min={1}
+            max={120}
+            step={1}
+            value={panSettings.timeoutSeconds || 12}
+            onChange={(e) =>
+              setPanSettings((prev) => ({
+                ...prev,
+                timeoutSeconds: Math.min(
+                  120,
+                  Math.max(1, Number(e.target.value) || 1)
+                ),
+              }))
+            }
+            className='w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-md shadow-sm focus:outline-none focus:ring-1 focus:ring-green-500 dark:bg-gray-700 dark:text-white text-sm'
+          />
+          <p className='text-xs text-gray-500 dark:text-gray-400 mt-1'>
+            所有 OpenList 请求（包括连接测试）的超时时间，范围 1–120 秒，默认 12
+            秒。
           </p>
         </div>
 
@@ -2857,7 +2900,7 @@ const PanConfigComponent = ({
         <div className='flex flex-wrap items-center gap-3 pt-2'>
           <button
             type='button'
-            disabled={testing}
+            disabled={testing || saving}
             onClick={handleTestConnection}
             className='inline-flex items-center px-4 py-2 border border-gray-300 dark:border-gray-600 text-sm font-medium rounded-md shadow-sm text-gray-700 dark:text-gray-200 bg-white dark:bg-gray-700 hover:bg-gray-50 dark:hover:bg-gray-600 focus:outline-none transition-colors disabled:opacity-50'
           >

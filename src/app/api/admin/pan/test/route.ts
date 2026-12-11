@@ -3,7 +3,10 @@ import { NextRequest, NextResponse } from 'next/server';
 
 import { getAuthInfoFromCookie } from '@/lib/auth';
 import { getConfig, getDefaultPanConfig } from '@/lib/config';
-import { testOpenlistConnection } from '@/lib/openlist';
+import {
+  normalizePanTimeoutSeconds,
+  testOpenlistConnection,
+} from '@/lib/openlist';
 
 export const runtime = 'edge';
 
@@ -29,10 +32,11 @@ export async function POST(request: NextRequest) {
     }
 
     const body = await request.json();
-    const { openlistUrl, openlistToken, rootPath } = body as {
+    const { openlistUrl, openlistToken, rootPath, timeoutSeconds } = body as {
       openlistUrl?: string;
       openlistToken?: string;
       rootPath?: string;
+      timeoutSeconds?: number;
     };
 
     const currentPan = adminConfig.PanConfig || getDefaultPanConfig();
@@ -63,7 +67,10 @@ export async function POST(request: NextRequest) {
     const testRes = await testOpenlistConnection(
       targetUrl,
       targetToken,
-      targetRoot
+      targetRoot,
+      timeoutSeconds === undefined
+        ? normalizePanTimeoutSeconds(currentPan.timeoutSeconds)
+        : normalizePanTimeoutSeconds(timeoutSeconds)
     );
     return NextResponse.json(testRes, { status: testRes.ok ? 200 : 400 });
   } catch (err: any) {

@@ -30,6 +30,11 @@ export const VIDEO_EXTENSIONS = new Set([
   '.iso',
 ]);
 
+export function normalizePanTimeoutSeconds(value?: number): number {
+  if (typeof value !== 'number' || !Number.isFinite(value)) return 12;
+  return Math.min(120, Math.max(1, Math.round(value as number)));
+}
+
 export function isVideoFile(filename: string): boolean {
   const dotIndex = filename.lastIndexOf('.');
   if (dotIndex === -1) return false;
@@ -127,8 +132,6 @@ async function openlistRequest<T>(
       signal: controller.signal,
     });
 
-    clearTimeout(timeoutId);
-
     if (!res.ok) {
       return {
         ok: false,
@@ -148,11 +151,15 @@ async function openlistRequest<T>(
 
     return { ok: true, code: 200, message: json.message, data: json.data };
   } catch (err: any) {
-    clearTimeout(timeoutId);
-    if (err.name === 'AbortError') {
-      return { ok: false, message: '连接 OpenList 超时 (12秒)' };
+    if (controller.signal.aborted || err.name === 'AbortError') {
+      return {
+        ok: false,
+        message: `连接 OpenList 超时 (${timeoutMs / 1000}秒)`,
+      };
     }
     return { ok: false, message: err.message || '连接 OpenList 失败' };
+  } finally {
+    clearTimeout(timeoutId);
   }
 }
 
@@ -162,7 +169,8 @@ async function openlistRequest<T>(
 export async function testOpenlistConnection(
   openlistUrl: string,
   token?: string,
-  rootPath = '/'
+  rootPath = '/',
+  timeoutSeconds = 12
 ): Promise<{ ok: boolean; message: string; rootItemsCount?: number }> {
   if (!openlistUrl) {
     return { ok: false, message: '请输入 OpenList / AList 接口地址' };
@@ -173,7 +181,8 @@ export async function testOpenlistConnection(
     openlistUrl,
     '/api/fs/list',
     { path: fullPath, password: '', page: 1, per_page: 10, refresh: false },
-    token
+    token,
+    normalizePanTimeoutSeconds(timeoutSeconds) * 1000
   );
 
   if (!res.ok) {
@@ -216,7 +225,8 @@ export async function listPanDirectory(
       per_page: 0,
       refresh: false,
     },
-    config.openlistToken
+    config.openlistToken,
+    normalizePanTimeoutSeconds(config.timeoutSeconds) * 1000
   );
 
   if (!res.ok) {
@@ -293,7 +303,8 @@ export async function searchPanFiles(
       scope: 0,
       password: '',
     },
-    config.openlistToken
+    config.openlistToken,
+    normalizePanTimeoutSeconds(config.timeoutSeconds) * 1000
   );
 
   if (!res.ok) {
@@ -474,7 +485,8 @@ export async function getPanFileDirectUrl(
       path: fullPath,
       password: '',
     },
-    config.openlistToken
+    config.openlistToken,
+    normalizePanTimeoutSeconds(config.timeoutSeconds) * 1000
   );
 
   if (!res.ok || !res.data?.raw_url) {

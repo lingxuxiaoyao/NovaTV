@@ -2,7 +2,9 @@ export interface PanConfig {
   enabled: boolean;
   openlistUrl: string;
   openlistToken: string;
+  hasOpenlistToken?: boolean;
   rootPath: string;
+  timeoutSeconds?: number;
 }
 
 export interface AdminConfig {

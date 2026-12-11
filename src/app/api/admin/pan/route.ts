@@ -5,6 +5,7 @@ import { PanConfig } from '@/lib/admin.types';
 import { getAuthInfoFromCookie } from '@/lib/auth';
 import { getConfig, getDefaultPanConfig } from '@/lib/config';
 import { getStorage } from '@/lib/db';
+import { normalizePanTimeoutSeconds } from '@/lib/openlist';
 
 export const runtime = 'edge';
 
@@ -32,7 +33,12 @@ export async function GET(request: NextRequest) {
     const panConfig = adminConfig.PanConfig || getDefaultPanConfig();
     return NextResponse.json({
       ok: true,
-      data: panConfig,
+      data: {
+        ...panConfig,
+        openlistToken: undefined,
+        hasOpenlistToken: Boolean(panConfig.openlistToken),
+        timeoutSeconds: normalizePanTimeoutSeconds(panConfig.timeoutSeconds),
+      },
     });
   } catch (err: any) {
     return NextResponse.json(
@@ -63,12 +69,14 @@ export async function POST(request: NextRequest) {
     }
 
     const body = await request.json();
-    const { enabled, openlistUrl, openlistToken, rootPath } = body as {
-      enabled?: boolean;
-      openlistUrl?: string;
-      openlistToken?: string;
-      rootPath?: string;
-    };
+    const { enabled, openlistUrl, openlistToken, rootPath, timeoutSeconds } =
+      body as {
+        enabled?: boolean;
+        openlistUrl?: string;
+        openlistToken?: string;
+        rootPath?: string;
+        timeoutSeconds?: number;
+      };
 
     if (
       typeof enabled !== 'boolean' ||
@@ -94,6 +102,10 @@ export async function POST(request: NextRequest) {
       openlistUrl: openlistUrl.trim(),
       openlistToken: finalToken,
       rootPath: rootPath.trim() || '/',
+      timeoutSeconds:
+        timeoutSeconds === undefined
+          ? normalizePanTimeoutSeconds(currentPan.timeoutSeconds)
+          : normalizePanTimeoutSeconds(timeoutSeconds),
     };
 
     adminConfig.PanConfig = updatedPanConfig;
@@ -106,7 +118,11 @@ export async function POST(request: NextRequest) {
     return NextResponse.json({
       ok: true,
       message: '网盘配置保存成功',
-      data: updatedPanConfig,
+      data: {
+        ...updatedPanConfig,
+        openlistToken: undefined,
+        hasOpenlistToken: Boolean(updatedPanConfig.openlistToken),
+      },
     });
   } catch (err: any) {
     return NextResponse.json(

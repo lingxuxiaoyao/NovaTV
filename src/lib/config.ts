@@ -11,6 +11,7 @@ export function getDefaultPanConfig(): PanConfig {
     openlistUrl: process.env.OPENLIST_URL || '',
     openlistToken: process.env.OPENLIST_TOKEN || '',
     rootPath: process.env.PAN_ROOT_PATH || '/',
+    timeoutSeconds: 12,
   };
 }
 
